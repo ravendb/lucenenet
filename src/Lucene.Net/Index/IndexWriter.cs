@@ -1662,6 +1662,20 @@ namespace Lucene.Net.Index
 		{
 			return docWriter.GetRAMBufferSizeMB();
 		}
+
+		/// <summary>How many of the postings that a flush frees each terms hash keeps for the next flush, so a writer
+		/// that indexes in batches does not create them again. The default, 0, keeps none.</summary>
+		public int MaxRetainedPostings
+		{
+			get { return docWriter.maxRetainedPostings; }
+			set { docWriter.maxRetainedPostings = value; }
+		}
+
+		/// <summary>Releases the postings kept for the next flush.</summary>
+		public void ReleaseBufferedMemory()
+		{
+			docWriter.ReleaseBufferedMemory();
+		}
 		
 		/// <summary> <p/>Determines the minimal number of delete terms required before the buffered
 		/// in-memory delete terms are applied and flushed. If there are documents

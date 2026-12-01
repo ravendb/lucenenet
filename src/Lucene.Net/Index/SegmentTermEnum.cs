@@ -217,6 +217,30 @@ namespace Lucene.Net.Index
 		{
 			return prevBuffer.ToTerm();
 		}
+
+		/// <summary>True when <see cref="Term"/> is not null.</summary>
+		internal bool HasTerm
+		{
+			get { return termBuffer.IsSet; }
+		}
+
+		/// <summary>True when <see cref="Prev"/> is not null.</summary>
+		internal bool HasPrev
+		{
+			get { return prevBuffer.IsSet; }
+		}
+
+		/// <summary>The same as <c>term.CompareTo(Term)</c>, without creating the current term. Requires <see cref="HasTerm"/>.</summary>
+		internal int CompareToTerm(Term term)
+		{
+			return termBuffer.CompareTermTo(term);
+		}
+
+		/// <summary>The same as <c>term.CompareTo(Prev())</c>, without creating the previous term. Requires <see cref="HasPrev"/>.</summary>
+		internal int CompareToPrev(Term term)
+		{
+			return prevBuffer.CompareTermTo(term);
+		}
 		
 		/// <summary>Returns the current TermInfo in the enumeration.
 		/// Initially invalid, valid after next() called for the first time.

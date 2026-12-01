@@ -81,6 +81,8 @@ namespace Lucene.Net.Index
 		private sealed class ThreadResources
 		{
 			internal SegmentTermEnum termEnum;
+
+			internal readonly CloneableTerm lookupKey = new CloneableTerm(null);
 		}
 		
 		internal TermInfosReader(Directory dir, System.String seg, FieldInfos fis, int readBufferSize, int indexDivisor, IState state)
@@ -243,13 +245,6 @@ namespace Lucene.Net.Index
             return String.CompareOrdinal(field, tuple.Field);
         }
 		
-	    internal static Term DeepCopyOf(Term other)
-	    {
-	        var deepCopyOfTerm = new Term(other.Field, other.Text);
-            
-            return deepCopyOfTerm;
-	    }
-
         private void SeekEnum(SegmentTermEnum enumerator, int indexOffset, IState state)
         {
             enumerator.Seek(_termsIndexCache.IndexPointers[indexOffset], ((long)indexOffset * totalIndexInterval) - 1, _termsIndexCache.UnmanagedIndexTerms[indexOffset], _termsIndexCache.TermInfos[indexOffset], state);
@@ -259,6 +254,13 @@ namespace Lucene.Net.Index
 		internal TermInfo Get(Term term, IState state)
 		{
 			return Get(term, true, state);
+		}
+
+		/// <summary>Returns the TermInfo for a Term in the set, or null, without the terms cache. For lookups that
+		/// are not repeated, such as applying deletes: they neither pay for the cache nor push other terms out of it.</summary>
+		internal TermInfo GetWithoutCache(Term term, IState state)
+		{
+			return Get(term, false, state);
 		}
 		
 		/// <summary>Returns the TermInfo for a Term in the set, or null. </summary>
@@ -277,7 +279,10 @@ namespace Lucene.Net.Index
 			{
 				cache = termInfoCache;
 				// check the cache first if the term was recently looked up
-				ti = cache.Get(new CloneableTerm(DeepCopyOf(term)));
+				// (a Term is immutable, so the cache keys do not need a copy of it)
+				resources.lookupKey.term = term;
+				ti = cache.Get(resources.lookupKey);
+				resources.lookupKey.term = null;
 				if (ti.IsEmpty == false)
 				{
 					return ti;
@@ -285,8 +290,9 @@ namespace Lucene.Net.Index
 			}
 			
 			// optimize sequential access: first try scanning cached enum w/o seeking
+			// (the comparisons with the enum don't create its current and previous terms)
 			SegmentTermEnum enumerator = resources.termEnum;
-			if (enumerator.Term != null && ((enumerator.Prev() != null && term.CompareTo(enumerator.Prev()) > 0) || term.CompareTo(enumerator.Term) >= 0))
+			if (enumerator.HasTerm && ((enumerator.HasPrev && enumerator.CompareToPrev(term) > 0) || enumerator.CompareToTerm(term) >= 0))
 			{
 				int enumOffset = (int) (enumerator.position / totalIndexInterval) + 1;
 				if (_termsIndexCache.UnmanagedIndexTerms.Length == enumOffset || term.CompareTo(_termsIndexCache.UnmanagedIndexTerms[enumOffset]) < 0)
@@ -294,7 +300,7 @@ namespace Lucene.Net.Index
 					// no need to seek
 					
 					int numScans = enumerator.ScanTo(term, state);
-					if (enumerator.Term != null && term.CompareTo(enumerator.Term) == 0)
+					if (enumerator.HasTerm && enumerator.CompareToTerm(term) == 0)
 					{
 						ti = enumerator.TermInfo();
 						if (cache != null && numScans > 1)
@@ -304,7 +310,7 @@ namespace Lucene.Net.Index
 							// This prevents RangeQueries or WildcardQueries to 
 							// wipe out the cache when they iterate over a large numbers
 							// of terms in order
-							cache.Put(new CloneableTerm(DeepCopyOf(term)), ti);
+							cache.Put(new CloneableTerm(term), ti);
 						}
 					}
 					else
@@ -319,12 +325,12 @@ namespace Lucene.Net.Index
 			// random-access: must seek
 			SeekEnum(enumerator, GetIndexOffset(term), state);
 			enumerator.ScanTo(term, state);
-			if (enumerator.Term != null && term.CompareTo(enumerator.Term) == 0)
+			if (enumerator.HasTerm && enumerator.CompareToTerm(term) == 0)
 			{
 				ti = enumerator.TermInfo();
 				if (cache != null)
 				{
-					cache.Put(new CloneableTerm(DeepCopyOf(term)), ti);
+					cache.Put(new CloneableTerm(term), ti);
 				}
 			}
 			else

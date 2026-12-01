@@ -58,6 +58,7 @@ namespace Lucene.Net.Index
 			//       as 3X # pointers
 			bytesPerPosting = consumer.BytesPerPosting() + 4 * DocumentsWriter.POINTER_NUM_BYTE;
 			postingsFreeChunk = (int) (DocumentsWriter.BYTE_BLOCK_SIZE / bytesPerPosting);
+			docWriter.termsHashes.Add(this);
 		}
 		
 		internal override InvertedDocConsumerPerThread AddThread(DocInverterPerThread docInverterPerThread)
@@ -88,26 +89,44 @@ namespace Lucene.Net.Index
 		
 		internal void  ShrinkFreePostings(IDictionary<InvertedDocConsumerPerThread, ICollection<InvertedDocConsumerPerField>> threadsAndFields, SegmentWriteState state)
 		{
-			
 			System.Diagnostics.Debug.Assert(postingsFreeCount == postingsAllocCount, "Thread.currentThread().getName()" + ": postingsFreeCount=" + postingsFreeCount + " postingsAllocCount=" + postingsAllocCount + " consumer=" + consumer);
 
-            int newSize = 1;
-			if (newSize != postingsFreeList.Length)
-			{
-                if (postingsFreeCount > newSize)
-                {
-                    if (trackAllocations)
-                    {
-                        docWriter.BytesAllocated(-(postingsFreeCount - newSize) * bytesPerPosting);
-                    }
-                    postingsFreeCount = newSize;
-                    postingsAllocCount = newSize;
-                }
+			// the postings this flush freed are kept for the next one, up to maxRetainedPostings
+			int retained = Math.Min(postingsFreeCount, docWriter.maxRetainedPostings);
+			if (retained > 0 && retained == postingsFreeCount)
+				return;
 
+			int newSize = Math.Max(1, retained);
+			if (postingsFreeCount > newSize)
+			{
+				Array.Clear(postingsFreeList, newSize, postingsFreeCount - newSize);
+				if (trackAllocations)
+					docWriter.BytesAllocated(-(long) (postingsFreeCount - newSize) * bytesPerPosting);
+				postingsFreeCount = newSize;
+				postingsAllocCount = newSize;
+			}
+
+			// a list much larger than what it keeps is replaced, GetPostings grows it again when needed
+			if (postingsFreeList.Length > 2 * newSize)
+			{
 				RawPostingList[] newArray = new RawPostingList[newSize];
 				Array.Copy(postingsFreeList, 0, newArray, 0, postingsFreeCount);
 				postingsFreeList = newArray;
 			}
+		}
+
+		/// <summary>Releases the postings that <see cref="ShrinkFreePostings"/> kept, and the free list when no posting
+		/// is in use.</summary>
+		internal void ReleaseFreePostings()
+		{
+			Array.Clear(postingsFreeList, 0, postingsFreeCount);
+			if (trackAllocations)
+				docWriter.BytesAllocated(-(long) postingsFreeCount * bytesPerPosting);
+			postingsAllocCount -= postingsFreeCount;
+			postingsFreeCount = 0;
+
+			if (postingsAllocCount == 0 && postingsFreeList.Length > 1)
+				postingsFreeList = new RawPostingList[1];
 		}
 		
 		internal override void  CloseDocStore(SegmentWriteState state, IState s)

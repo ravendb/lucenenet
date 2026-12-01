@@ -116,11 +116,16 @@ namespace Lucene.Net.Store
 		/// </seealso>
 		public virtual void  WriteString(System.String s)
 		{
-            UnicodeUtil.UTF8Result utf8Result = new UnicodeUtil.UTF8Result();
+			UnicodeUtil.UTF8Result utf8Result = stringBytes ?? new UnicodeUtil.UTF8Result();
 			UnicodeUtil.UTF16toUTF8(s, 0, s.Length, utf8Result);
 			WriteVInt(utf8Result.length);
 			WriteBytes(utf8Result.result, 0, utf8Result.length);
+
+			stringBytes = utf8Result.result.Length <= MaxRetainedStringBytes ? utf8Result : null;
 		}
+
+		private UnicodeUtil.UTF8Result stringBytes;
+		private const int MaxRetainedStringBytes = 32 * 1024;
 		
 		/// <summary>Writes a sub sequence of characters from s as the old
 		/// format (modified UTF-8 encoded bytes).
