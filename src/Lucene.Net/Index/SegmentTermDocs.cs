@@ -67,6 +67,14 @@ namespace Lucene.Net.Index
 			Seek(ti, term, state);
 		}
 
+		/// <summary>Like <see cref="Seek(Term, IState)"/>, without the terms cache of the segment, for a seek that is
+		/// not repeated, such as applying a buffered delete.</summary>
+		internal void SeekWithoutTermsCache(Term term, IState state)
+		{
+			TermInfo ti = parent.core.GetTermsReader().GetWithoutCache(term, state);
+			Seek(ti, term, state);
+		}
+
         public virtual void Seek(TermEnum termEnum, IState state)
         {
             TermInfo ti;

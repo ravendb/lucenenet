@@ -291,6 +291,16 @@ namespace Lucene.Net.Index
 		internal static readonly IndexingChain DefaultIndexingChain;
 		
 		internal DocConsumer consumer;
+
+		internal readonly List<TermsHash> termsHashes = new List<TermsHash>(2);
+
+		internal int maxRetainedPostings;
+
+		internal void ReleaseBufferedMemory()
+		{
+			foreach (TermsHash termsHash in termsHashes)
+				termsHash.ReleaseFreePostings();
+		}
 		
 		// Deletes done after the last flush; these are discarded
 		// on abort
@@ -1328,7 +1338,11 @@ namespace Lucene.Net.Index
 						// LUCENE-2086: we should be iterating a TreeMap,
                         // here, so terms better be in order:
                         System.Diagnostics.Debug.Assert(CheckDeleteTerm(term));
-						docs.Seek(term, state);
+						// each term is looked up one time in each segment, cache doesn't help here
+						if (docs is SegmentTermDocs segmentTermDocs)
+							segmentTermDocs.SeekWithoutTermsCache(term, state);
+						else
+							docs.Seek(term, state);
 						int limit = entry.Number.GetNum();
 						while (docs.Next(state))
 						{

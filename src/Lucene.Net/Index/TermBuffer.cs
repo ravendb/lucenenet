@@ -50,6 +50,27 @@ namespace Lucene.Net.Index
 				return String.CompareOrdinal(field, other.field);
 		}
 		
+		/// <summary>True when the buffer holds a term, which is when <see cref="ToTerm"/> does not return null.</summary>
+		internal bool IsSet
+		{
+			get { return field != null; }
+		}
+
+		/// <summary>The same as <c>term.CompareTo(ToTerm())</c>, without creating the term of this buffer.
+		/// The buffer must be set.</summary>
+		internal int CompareTermTo(Term term)
+		{
+			if (ReferenceEquals(term.Field, field))
+			{
+				// fields are interned; String.CompareOrdinal orders a null text before any text
+				if (term.Text == null)
+					return -1;
+				return term.Text.AsSpan().SequenceCompareTo(new ReadOnlySpan<char>(text.result, 0, text.length));
+			}
+			else
+				return String.CompareOrdinal(term.Field, field);
+		}
+
 		private static int CompareChars(char[] chars1, int len1, char[] chars2, int len2)
 		{
 			int end = len1 < len2?len1:len2;
